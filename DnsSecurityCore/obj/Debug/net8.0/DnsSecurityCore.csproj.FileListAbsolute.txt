@@ -1,0 +1,13 @@
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\DnsSecurityCore.deps.json
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\DnsSecurityCore.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\DnsSecurityCore.pdb
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.csproj.AssemblyReference.cache
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.GeneratedMSBuildEditorConfig.editorconfig
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.AssemblyInfoInputs.cache
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.AssemblyInfo.cs
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.csproj.CoreCompileInputs.cache
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.sourcelink.json
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\refint\DnsSecurityCore.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.pdb
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\ref\DnsSecurityCore.dll
