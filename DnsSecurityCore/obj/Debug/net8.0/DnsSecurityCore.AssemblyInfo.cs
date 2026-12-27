@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DnsSecurityCore")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1243f0c68e751545e8288202166b6473b9bb20e6")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+48361d010fe2bf56f93bdf34965e56c7c6058171")]
 [assembly: System.Reflection.AssemblyProductAttribute("DnsSecurityCore")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DnsSecurityCore")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
