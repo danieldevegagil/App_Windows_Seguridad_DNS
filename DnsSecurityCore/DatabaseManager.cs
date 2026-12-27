@@ -1,45 +1,151 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
+using System.Threading;
 using Microsoft.Data.Sqlite;
 
 namespace DnsSecurityCore
 {
-    public class DatabaseManager
+    public partial class DatabaseManager
     {
         private readonly string _connectionString;
+        private readonly string _dbPath;
+
+        public string ConnectionString => _connectionString;
+
+        // Nueva caché en memoria para batch insertion
+        private readonly ConcurrentQueue<DbQueryEntry> _queryQueue = new();
+        private readonly object _flushLock = new();
+        private volatile bool _disposed = false;
+
+        // Tiempo y contador para flush automático
+        private int _queriesSinceLastFlush = 0;
+        private DateTime _lastFlushTime = DateTime.UtcNow;
 
         public DatabaseManager(string dbPath = "dns_security.db")
         {
-            _connectionString = $"Data Source={dbPath}";
+            _dbPath = Path.GetFullPath(dbPath);
+            _connectionString = $"Data Source={_dbPath}";
+            AppLogger.Log($"DatabaseManager: Inicializando base de datos en ruta: {_dbPath}");
             InitializeDatabase();
+
+            // Iniciar tarea de flush automático en segundo plano
+            _ = Task.Run(async () => await BatchFlushLoopAsync());
+        }
+
+        private async System.Threading.Tasks.Task BatchFlushLoopAsync()
+        {
+            while (!_disposed)
+            {
+                try
+                {
+                    await Task.Delay(3000).ConfigureAwait(false); // Cada 3 segundos
+
+                    // Si hay 20 o más queries o pasaron 5 segundos, hacer flush
+                    if (_queryQueue.Count >= 20 || (DateTime.UtcNow - _lastFlushTime).TotalSeconds >= 5)
+                    {
+                        FlushBatchInternal();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Log($"DatabaseManager BatchFlushLoop error: {ex.Message}");
+                }
+            }
+        }
+
+        private void FlushBatchInternal()
+        {
+            List<DbQueryEntry> batch;
+            lock (_flushLock)
+            {
+                // Drenar la cola completamente
+                batch = _queryQueue.ToList();
+                _queryQueue.Clear();
+                _queriesSinceLastFlush = 0;
+                _lastFlushTime = DateTime.UtcNow;
+            }
+
+            if (batch.Count == 0) return;
+
+            AppLogger.Log($"DatabaseManager: FlushBatch interno: {batch.Count} eventos en una sola transacción.");
+
+            try
+            {
+                using var connection = new SqliteConnection(_connectionString);
+                connection.Open();
+
+                using var transaction = connection.BeginTransaction();
+
+                var command = connection.CreateCommand();
+                command.CommandText = @"
+                    INSERT INTO DnsQueries (Domain, ProcessName, ProcessId, Timestamp, Status, RiskLevel, Category)
+                    VALUES ($domain, $processName, $processId, $timestamp, 'Pending', 'unknown', 'unknown');
+                ";
+
+                foreach (var entry in batch)
+                {
+                    command.Parameters.Clear();
+                    command.Parameters.AddWithValue("$domain", entry.Domain);
+                    command.Parameters.AddWithValue("$processName", (object)entry.ProcessName ?? DBNull.Value);
+                    command.Parameters.AddWithValue("$processId", entry.ProcessId);
+                    command.Parameters.AddWithValue("$timestamp", entry.Timestamp);
+                    command.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+                AppLogger.Log($"DatabaseManager: Transacción completada: {batch.Count} inserciones.");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Log($"DatabaseManager ERROR en FlushBatch transacción: {ex.Message}");
+                // Intento de rollback no necesario ya que abortamos la transacción
+            }
+        }
+
+        /// <summary>
+        /// Inserta una consulta en la cola en memoria. Llado rápido, no bloqueante.
+        /// </summary>
+        public void LogQuery(string domain, string processName, int processId)
+        {
+            try
+            {
+                var entry = new DbQueryEntry
+                {
+                    Domain = domain,
+                    ProcessName = processName,
+                    ProcessId = processId,
+                    Timestamp = DateTime.UtcNow.ToString("o")
+                };
+
+                _queryQueue.Enqueue(entry);
+                _queriesSinceLastFlush++;
+
+                // Forzar flush inmediato si llegamos a 100 queries sin pause
+                if (_queriesSinceLastFlush >= 100)
+                {
+                    FlushBatchInternal();
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Log($"DatabaseManager ERROR en LogQuery: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Fuerza un flush manual de la cola (útil antes del análisis IA)
+        /// </summary>
+        public new void FlushBatch()
+        {
+            FlushBatchInternal();
         }
 
         private void InitializeDatabase()
-        {
-            using var connection = new SqliteConnection(_connectionString);
-            connection.Open();
-
-            var command = connection.CreateCommand();
-            command.CommandText = @"
-                CREATE TABLE IF NOT EXISTS DnsQueries (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    Domain TEXT NOT NULL,
-                    ProcessName TEXT,
-                    ProcessId INTEGER,
-                    Timestamp TEXT NOT NULL,
-                    Status TEXT DEFAULT 'Pending', -- Pending, Trusted, Suspicious, Blocked
-                    AnalysisReason TEXT
-                );
-
-                CREATE TABLE IF NOT EXISTS Settings (
-                    Key TEXT PRIMARY KEY,
-                    Value TEXT NOT NULL
-                );
-            ";
-            command.ExecuteNonQuery();
-        }
-
-        public void LogQuery(string domain, string processName, int processId)
         {
             try
             {
@@ -48,18 +154,31 @@ namespace DnsSecurityCore
 
                 var command = connection.CreateCommand();
                 command.CommandText = @"
-                    INSERT INTO DnsQueries (Domain, ProcessName, ProcessId, Timestamp, Status)
-                    VALUES ($domain, $processName, $processId, $timestamp, 'Pending');
+                    CREATE TABLE IF NOT EXISTS DnsQueries (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Domain TEXT NOT NULL,
+                        ProcessName TEXT,
+                        ProcessId INTEGER,
+                        Timestamp TEXT NOT NULL,
+                        Status TEXT DEFAULT 'Pending',
+                        AnalysisReason TEXT,
+                        RiskLevel TEXT DEFAULT 'unknown',
+                        Category TEXT DEFAULT 'unknown',
+                        FirewallRuleName TEXT DEFAULT '',   -- Nombre de la regla de FW (para borrar después)
+                        IsFirewallBlocked INTEGER DEFAULT 0 -- 0=no bloqueado, 1=bloqueado
+                    );
+
+                    CREATE TABLE IF NOT EXISTS Settings (
+                        Key TEXT PRIMARY KEY,
+                        Value TEXT NOT NULL
+                    );
                 ";
-                command.Parameters.AddWithValue("$domain", domain);
-                command.Parameters.AddWithValue("$processName", (object)processName ?? DBNull.Value);
-                command.Parameters.AddWithValue("$processId", processId);
-                command.Parameters.AddWithValue("$timestamp", DateTime.UtcNow.ToString("o"));
                 command.ExecuteNonQuery();
+                AppLogger.Log("DatabaseManager: Tablas inicializadas correctamente.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error logging DNS query: {ex.Message}");
+                AppLogger.Log($"DatabaseManager ERROR inicializando DB: {ex.Message}");
             }
         }
 
@@ -77,25 +196,114 @@ namespace DnsSecurityCore
                 var result = command.ExecuteScalar();
                 return result?.ToString();
             }
-            catch
+            catch (Exception ex)
             {
+                AppLogger.Log($"DatabaseManager ERROR GetSetting({key}): {ex.Message}");
                 return null;
             }
         }
 
         public void SetSetting(string key, string value)
         {
-            using var connection = new SqliteConnection(_connectionString);
-            connection.Open();
+            try
+            {
+                using var connection = new SqliteConnection(_connectionString);
+                connection.Open();
 
-            var command = connection.CreateCommand();
-            command.CommandText = @"
-                INSERT INTO Settings (Key, Value) VALUES ($key, $value)
-                ON CONFLICT(Key) DO UPDATE SET Value = $value;
-            ";
-            command.Parameters.AddWithValue("$key", key);
-            command.Parameters.AddWithValue("$value", value);
-            command.ExecuteNonQuery();
+                var command = connection.CreateCommand();
+                command.CommandText = @"
+                    INSERT INTO Settings (Key, Value) VALUES ($key, $value)
+                    ON CONFLICT(Key) DO UPDATE SET Value = $value;
+                ";
+                command.Parameters.AddWithValue("$key", key);
+                command.Parameters.AddWithValue("$value", value);
+                command.ExecuteNonQuery();
+                AppLogger.Log($"DatabaseManager: Setting '{key}' guardado correctamente.");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Log($"DatabaseManager ERROR SetSetting({key}): {ex.Message}");
+            }
+        }
+
+        // Nuevos métodos para actualizar la clasificación tras IA
+        public void UpdateQueryClassification(string domain, string riskLevel, string category)
+        {
+            try
+            {
+                using var connection = new SqliteConnection(_connectionString);
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = @"
+                    UPDATE DnsQueries 
+                    SET RiskLevel = $riskLevel, Category = $category 
+                    WHERE Domain = $domain;
+                ";
+                command.Parameters.AddWithValue("$riskLevel", riskLevel);
+                command.Parameters.AddWithValue("$category", category);
+                command.Parameters.AddWithValue("$domain", domain);
+                command.ExecuteNonQuery();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Log($"Error updating query classification in DB: {ex.Message}");
+            }
+        }
+
+        public void UpdateFirewallStatus(string domain, string ruleName, int isBlocked)
+        {
+            try
+            {
+                using var connection = new SqliteConnection(_connectionString);
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = @"
+                    UPDATE DnsQueries 
+                    SET FirewallRuleName = $ruleName, IsFirewallBlocked = $isBlocked 
+                    WHERE Domain = $domain;
+                ";
+                command.Parameters.AddWithValue("$ruleName", ruleName);
+                command.Parameters.AddWithValue("$isBlocked", isBlocked);
+                command.Parameters.AddWithValue("$domain", domain);
+                command.ExecuteNonQuery();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Log($"Error updating firewall status in DB: {ex.Message}");
+            }
+        }
+
+        // Clase interna para la caché de entrada de BD
+        private class DbQueryEntry
+        {
+            public string Domain { get; set; } = string.Empty;
+            public string? ProcessName { get; set; }
+            public int ProcessId { get; set; }
+            public string Timestamp { get; set; } = string.Empty;
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!_disposed)
+            {
+                if (disposing)
+                {
+                    _disposed = true;
+                    // Flush final antes de cerrar
+                    FlushBatchInternal();
+                }
+            }
+        }
+
+        ~DatabaseManager()
+        {
+            Dispose(disposing: false);
+        }
+
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
         }
     }
 }

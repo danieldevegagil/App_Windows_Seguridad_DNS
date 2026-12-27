@@ -10,11 +10,11 @@ namespace DnsSecurityCore
     {
         private readonly DatabaseManager _db;
         private readonly int _listenPort;
-        private UdpClient _listener;
-        private CancellationTokenSource _cts;
+        private UdpClient? _listener;
+        private CancellationTokenSource? _cts;
         private bool _isRunning;
 
-        public DnsProxyServer(DatabaseManager db, int listenPort = 5353)
+        public DnsProxyServer(DatabaseManager db, int listenPort = 53530)
         {
             _db = db;
             _listenPort = listenPort;
@@ -42,19 +42,16 @@ namespace DnsSecurityCore
 
         private async Task ListenLoop(CancellationToken cancellationToken)
         {
-            using var upstreamClient = new UdpClient();
-            var upstreamEndPoint = new IPEndPoint(IPAddress.Parse("8.8.8.8"), 53);
-
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
-                    var result = await _listener.ReceiveAsync(cancellationToken);
+                    var result = await _listener!.ReceiveAsync(cancellationToken);
                     byte[] requestData = result.Buffer;
                     IPEndPoint clientEndPoint = result.RemoteEndPoint;
 
                     // Extract domain name from DNS query packet
-                    string domain = ExtractDomainFromDnsQuery(requestData);
+                    string? domain = ExtractDomainFromDnsQuery(requestData);
                     if (!string.IsNullOrEmpty(domain))
                     {
                         var (pid, processName) = ProcessResolver.GetProcessByLocalPort(_listenPort);
@@ -62,12 +59,26 @@ namespace DnsSecurityCore
                         Console.WriteLine($"[DNS] Domain: {domain} requested by {processName} (PID: {pid})");
                     }
 
-                    // Forward to upstream DNS (Google 8.8.8.8)
-                    await upstreamClient.SendAsync(requestData, requestData.Length, upstreamEndPoint);
-                    var upstreamResult = await upstreamClient.ReceiveAsync(cancellationToken);
+                    // Forward to upstream DNS (Google 8.8.8.8:53) asynchronously with a fresh UdpClient per request
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            using var upstreamClient = new UdpClient();
+                            var upstreamEndPoint = new IPEndPoint(IPAddress.Parse("8.8.8.8"), 53);
+                            await upstreamClient.SendAsync(requestData, requestData.Length, upstreamEndPoint);
+                            var upstreamResult = await upstreamClient.ReceiveAsync(cancellationToken);
 
-                    // Send response back to client
-                    await _listener.SendAsync(upstreamResult.Buffer, upstreamResult.Buffer.Length, clientEndPoint);
+                            if (_listener != null && _isRunning)
+                            {
+                                await _listener.SendAsync(upstreamResult.Buffer, upstreamResult.Buffer.Length, clientEndPoint);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Error forwarding upstream: {ex.Message}");
+                        }
+                    }, cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
@@ -80,7 +91,7 @@ namespace DnsSecurityCore
             }
         }
 
-        private string ExtractDomainFromDnsQuery(byte[] data)
+        private string? ExtractDomainFromDnsQuery(byte[] data)
         {
             try
             {
