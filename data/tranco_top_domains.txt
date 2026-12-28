@@ -1,0 +1,45 @@
+# Top domains from Tranco list (tranco-list.eu)
+# Format: one domain per line
+# This file is used to seed trusted domains into the application database
+# Domains are imported with risk_level='low' and category='external_top'
+# Source: https://tranco-list.eu
+
+google.com
+bing.com
+microsoft.com
+apple.com
+cloudflare.com
+facebook.com
+yahoo.com
+wikipedia.org
+amazon.com
+netflix.com
+twitter.com
+twitch.tv
+reddit.com
+instagram.com
+linkedin.com
+npmjs.com
+github.com
+gitlab.com
+docker.com
+kubernetes.io
+nginx.org
+apache.org
+ubuntu.com
+debian.org
+python.org
+redis.io
+mysql.com
+postgresql.org
+redis.com
+hashicorp.com
+vagrantup.com
+vaultproject.io
+consul.io
+etcd.io
+coreos.com
+fleet.io
+jenkins.io
+git.org
+svn.apache.org

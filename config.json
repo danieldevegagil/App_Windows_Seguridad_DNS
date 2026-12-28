@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "storage": {
+    "trustedDomainsFile": "data/tranco_top_domains.txt",
+    "defaultDomainsFile": "default_safe_domains.json",
+    "logFile": "dns_security.log"
+  },
+  "ui": {
+    "logFilterRange": "day",
+    "lastControlPosition": { "x": 20, "y": 95 }
+  }
+}
