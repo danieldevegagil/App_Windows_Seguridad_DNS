@@ -1,0 +1,9 @@
+{
+  "storage": {
+    "trustedDomainsFile": "data/tranco_top_domains.txt"
+  },
+  "ui": {
+    "logFilterRange": "day",
+    "lastControlPosition": "20,140"
+  }
+}

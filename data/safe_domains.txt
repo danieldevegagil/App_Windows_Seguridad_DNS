@@ -1,0 +1,19 @@
+# Safe domains list - one per line  
+# Comments start with #  
+# Microsoft and Office related  
+microsoft.com  
+office.com  
+# PKI and Certificates  
+digi.com  
+globalsign.com  
+letsencrypt.org  
+# Google APIs  
+googleapis.com  
+google.com  
+# Apple and Mozilla  
+apple.com  
+mozilla.org  
+cloudflare.com  
+# Infrastructure IA  
+openai.com  
+anthropic.com 
