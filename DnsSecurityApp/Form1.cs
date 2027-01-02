@@ -17,6 +17,7 @@ namespace DnsSecurityApp
         private Button btnToggleProxy;
         private Button btnViewSummary;
         private Button btnForceAI;
+        private Button btnImportSafeDomains;
         private MenuStrip menuStrip1;
         private ToolStripMenuItem menuConfig;
         private ToolStripMenuItem menuConfigApiKey;
@@ -182,6 +183,29 @@ namespace DnsSecurityApp
                 }
             };
 
+            // Import Safe Domains Button
+            btnImportSafeDomains = new Button
+            {
+                Text = "Importar Dominios Seguros (TXT)",
+                Location = new Point(20, 130),
+                Width = 310,
+                Height = 30,
+                BackColor = Color.DarkOrange,
+                ForeColor = Color.White,
+                Font = new Font(Font, FontStyle.Bold)
+            };
+            btnImportSafeDomains.Click += (s, e) => {
+                string filePath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "data", "safe_domains.txt");
+                if (!File.Exists(filePath))
+                {
+                    // Intentar ruta relativa al ejecutable
+                    filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "safe_domains.txt");
+                }
+                int inserted = _db.ImportSafeDomainsFromFile(filePath);
+                MessageBox.Show($"Dominios seguros importados: {inserted} nuevos.", "Importación Completa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                RefreshRecentQueries();
+            };
+
             // Queries List
             var lblQueries = new Label { Text = "Consultas DNS Monitoreadas en Tiempo Real (ETW):", Location = new Point(20, 140), AutoSize = true };
             lstQueries = new ListBox { Location = new Point(20, 165), Width = 620, Height = 300 };
@@ -190,6 +214,7 @@ namespace DnsSecurityApp
             this.Controls.Add(btnToggleProxy);
             this.Controls.Add(btnViewSummary);
             this.Controls.Add(btnForceAI);
+            this.Controls.Add(btnImportSafeDomains);
             this.Controls.Add(lblQueries);
             this.Controls.Add(lstQueries);
         }

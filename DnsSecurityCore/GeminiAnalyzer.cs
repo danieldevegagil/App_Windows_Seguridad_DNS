@@ -53,6 +53,7 @@ namespace DnsSecurityCore
             }
 
             AppLogger.Log($"GeminiAnalyzer: Usando proveedor '{provider}', modelo '{modelName}', endpoint '{endpoint}'");
+            AppLogger.Log($"GeminiAnalyzer: Dominios pendientes enviados a IA: {domains.Length}");
 
             string prompt = "Analyze the following list of domain names for security risks (malware, phishing, C2, trusted). Respond ONLY in valid JSON format as an array of objects with keys: 'domain', 'status' (Trusted, Suspicious, Blocked), 'reason', 'risk_level' (safe, low, medium, high, unknown), and 'category' (ads, sports, finance, news, application, unknown):\n" + string.Join("\n", domains);
 
@@ -87,6 +88,7 @@ namespace DnsSecurityCore
                         return (false, $"Error de API ({response.StatusCode}): {GeminiAnalyzer.SubstringSafe(responseString, 200)}");
                     }
 
+                    AppLogger.Log($"AI API ({provider}) respuesta HTTP {(int)response.StatusCode}: {GeminiAnalyzer.SubstringSafe(responseString, 300)}");
                     ProcessOpenAIStyleResponse(responseString);
                 }
                 else
@@ -119,6 +121,7 @@ namespace DnsSecurityCore
                         return (false, $"Error de API Gemini ({response.StatusCode}): {GeminiAnalyzer.SubstringSafe(responseString, 200)}");
                     }
 
+                    AppLogger.Log($"Gemini API respuesta HTTP {(int)response.StatusCode}: {GeminiAnalyzer.SubstringSafe(responseString, 300)}");
                     ProcessGeminiResponse(responseString);
                 }
 
@@ -140,6 +143,34 @@ namespace DnsSecurityCore
         {
             if (s.Length <= maxLength) return s;
             return s.Substring(0, maxLength) + "...";
+        }
+
+        /// <summary>
+        /// Schema validation: comprueba que el JSON tenga las claves esperadas (domain, status, risk_level, category)
+        /// </summary>
+        private static bool ValidateJsonSchema(string jsonText)
+        {
+            if (string.IsNullOrEmpty(jsonText)) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(jsonText);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("domain", out _) ||
+                        !item.TryGetProperty("status", out _) ||
+                        !item.TryGetProperty("risk_level", out _) ||
+                        !item.TryGetProperty("category", out _))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public async Task<(bool success, string diagnosticInfo)> RunDiagnosticAsync()
@@ -223,6 +254,7 @@ namespace DnsSecurityCore
                     else
                     {
                         AppLogger.Log("GeminiAnalyzer: Respuesta de Gemini con texto nulo en candidates[0].content.parts[0].text");
+                        AppLogger.Log($"GeminiAnalyzer: Respuesta completa: {GeminiAnalyzer.SubstringSafe(jsonResponse, 500)}");
                     }
                 }
                 else
@@ -235,7 +267,7 @@ namespace DnsSecurityCore
             catch (Exception ex)
             {
                 AppLogger.Log($"Error parsing Gemini JSON response: {ex.Message}");
-                // No retornar error - intentaremos parsear directo más abajo en el caller
+                AppLogger.Log($"Respuesta problemática: {GeminiAnalyzer.SubstringSafe(jsonResponse, 500)}");
             }
         }
 
@@ -270,6 +302,7 @@ namespace DnsSecurityCore
             catch (Exception ex)
             {
                 AppLogger.Log($"Error parsing OpenAI-style JSON response: {ex.Message}");
+                AppLogger.Log($"Respuesta problemática: {GeminiAnalyzer.SubstringSafe(jsonResponse, 500)}");
             }
         }
 
@@ -289,6 +322,15 @@ namespace DnsSecurityCore
             else
             {
                 AppLogger.Log("GeminiAnalyzer: No se encontró array JSON en la respuesta (no hay '[' y ']' final)");
+                AppLogger.Log($"GeminiAnalyzer: Respuesta completa: {GeminiAnalyzer.SubstringSafe(text, 500)}");
+                return;
+            }
+
+            // Validar esquema antes de aplicar
+            if (!ValidateJsonSchema(text))
+            {
+                AppLogger.Log("GeminiAnalyzer: El JSON no pasa validación de esquema (faltan claves domain, status, risk_level o category)");
+                AppLogger.Log($"GeminiAnalyzer: Contexto: {GeminiAnalyzer.SubstringSafe(text, 500)}");
                 return;
             }
 

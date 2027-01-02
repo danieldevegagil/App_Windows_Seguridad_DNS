@@ -273,6 +273,88 @@ namespace DnsSecurityCore
             }
         }
 
+        /// <summary>
+        /// Inyección idempotente de dominios seguros desde un fichero de texto plano
+        /// hacia SQLite. Los dominios se marcan con origen 'user_whitelist' y riesgo 'safe'
+        /// para que no se envíen a la IA y no se sobrescriban clasificaciones manuales.
+        /// </summary>
+        /// <param name="filePath">Ruta al fichero .txt (un dominio por línea, # para comentarios)</param>
+        /// <param name="source">Origen a registrar: 'user_whitelist' o 'default'</param>
+        /// <returns>Número de dominios insertados (no cuenta los ya existentes)</returns>
+        public int ImportSafeDomainsFromFile(string filePath, string source = "user_whitelist")
+        {
+            if (!File.Exists(filePath))
+            {
+                AppLogger.Log($"DatabaseManager: No se encontró el fichero de dominios seguros: {filePath}");
+                return 0;
+            }
+
+            int inserted = 0;
+            int skipped = 0;
+
+            try
+            {
+                var lines = File.ReadAllLines(filePath);
+                foreach (var rawLine in lines)
+                {
+                    var line = rawLine.Trim();
+
+                    // Saltar comentarios y líneas vacías
+                    if (string.IsNullOrEmpty(line) || line.StartsWith("#"))
+                        continue;
+
+                    // Normalizar: minúsculas, sin espacios, sin punto final
+                    var domain = line.TrimEnd('.').ToLowerInvariant();
+                    if (string.IsNullOrWhiteSpace(domain))
+                        continue;
+
+                    // Comprobar si ya existe en la base de datos (por dominio)
+                    bool exists = false;
+                    using (var connCheck = new SqliteConnection(_connectionString))
+                    {
+                        connCheck.Open();
+                        var cmdCheck = connCheck.CreateCommand();
+                        cmdCheck.CommandText = "SELECT COUNT(*) FROM DnsQueries WHERE Domain = $domain;";
+                        cmdCheck.Parameters.AddWithValue("$domain", domain);
+                        var result = cmdCheck.ExecuteScalar();
+                        exists = result != null && Convert.ToInt32(result) > 0;
+                    }
+
+                    if (exists)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    // Insertar como consulta segura (no pendiente, no enviada a IA)
+                    using var conn = new SqliteConnection(_connectionString);
+                    conn.Open();
+                    var cmd = conn.CreateCommand();
+                    cmd.CommandText = @"
+                        INSERT INTO DnsQueries (Domain, ProcessName, ProcessId, Timestamp, Status, RiskLevel, Category)
+                        VALUES ($domain, $processName, $processId, $timestamp, 'Trusted', 'safe', $category);
+                    ";
+                    cmd.Parameters.AddWithValue("$domain", domain);
+                    cmd.Parameters.AddWithValue("$processName", "safe_domains_import");
+                    cmd.Parameters.AddWithValue("$processId", 0);
+                    cmd.Parameters.AddWithValue("$timestamp", DateTime.UtcNow.ToString("o"));
+                    cmd.Parameters.AddWithValue("$category", "default");
+                    cmd.ExecuteNonQuery();
+                    inserted++;
+
+                    AppLogger.Log($"DatabaseManager: Dominio seguro inyectado '{domain}' (origen={source})");
+                }
+
+                AppLogger.Log($"DatabaseManager: Inyección completada. Insertados={inserted}, Omitidos (ya existían)={skipped}");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Log($"DatabaseManager ERROR en ImportSafeDomainsFromFile: {ex.Message}");
+            }
+
+            return inserted;
+        }
+
         // Clase interna para la caché de entrada de BD
         private class DbQueryEntry
         {
