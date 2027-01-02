@@ -11,3 +11,11 @@ D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\Dns
 D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\refint\DnsSecurityCore.dll
 D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\DnsSecurityCore.pdb
 D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\obj\Debug\net8.0\ref\DnsSecurityCore.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\x86\KernelTraceControl.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\x86\msdia140.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\amd64\KernelTraceControl.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\amd64\msdia140.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\arm64\KernelTraceControl.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\arm64\msdia140.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\TraceReloggerLib.dll
+D:\_IA\_PROYECTOS\App_Windows_Seguridad_DNS\DnsSecurityCore\bin\Debug\net8.0\Dia2Lib.dll

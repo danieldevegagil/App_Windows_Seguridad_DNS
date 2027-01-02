@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DnsSecurityApp")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+162572b6935ad8ff5530dc45aa7e73ad7c11404e")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+845fbefa410fc3622978654197584236aa91ef34")]
 [assembly: System.Reflection.AssemblyProductAttribute("DnsSecurityApp")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DnsSecurityApp")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
